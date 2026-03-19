@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd /d/1project/puppeteer-test && npm install)",
+      "Bash(cd /d/1project/puppeteer-test && npm run build 2>&1)",
+      "WebSearch",
+      "Bash(cd /d/1project/puppeteer-test && npm install node-fetch@2)",
+      "Bash(cd /d/1project/puppeteer-test && npm install -D @types/node-fetch@2)",
+      "Bash(cd /d/1project/puppeteer-test && npm uninstall puppeteer-core && npm install puppeteer-core@19)",
+      "Bash(npm run:*)"
+    ]
+  }
+}

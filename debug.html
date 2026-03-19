@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Puppeteer AI 调试工具</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', monospace; background: #1e1e1e; color: #d4d4d4; padding: 20px; }
+    h1 { color: #569cd6; margin-bottom: 20px; }
+    .container { background: #252526; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+    h2 { color: #9cdcfe; font-size: 14px; margin-bottom: 15px; border-bottom: 1px solid #3c3c3c; padding-bottom: 8px; }
+    .row { display: flex; gap: 10px; margin-bottom: 10px; }
+    .col { flex: 1; }
+    label { display: block; color: #9cdcfe; font-size: 12px; margin-bottom: 5px; }
+    input, textarea, select { 
+      width: 100%; padding: 8px 12px; 
+      background: #3c3c3c; border: 1px solid #3c3c3c; color: #d4d4d4;
+      border-radius: 4px; font-family: inherit;
+    }
+    input:focus, textarea:focus { border-color: #007acc; outline: none; }
+    textarea { resize: vertical; min-height: 100px; }
+    button {
+      padding: 8px 16px; border: none; border-radius: 4px;
+      cursor: pointer; font-size: 13px; transition: all 0.2s;
+    }
+    .btn-primary { background: #0e639c; color: white; }
+    .btn-primary:hover { background: #1177bb; }
+    .btn-primary:disabled { background: #3c3c3c; color: #666; cursor: not-allowed; }
+    .btn-danger { background: #c7254e; color: white; }
+    .btn-danger:hover { background: #a91e3a; }
+    .btn-secondary { background: #444; color: #d4d4d4; }
+    .btn-secondary:hover { background: #555; }
+    #logs {
+      background: #1e1e1e; border: 1px solid #3c3c3c; border-radius: 4px;
+      padding: 10px; max-height: 400px; overflow-y: auto; font-size: 12px;
+      font-family: 'Consolas', 'Courier New', monospace;
+    }
+    .log-line { margin: 2px 0; padding: 2px 4px; border-radius: 2px; }
+    .log-start { color: #4ec9b0; }
+    .log-step { color: #dcdcaa; }
+    .log-complete { color: #4ec9b0; background: rgba(78, 201, 176, 0.1); }
+    .log-error { color: #f44747; background: rgba(244, 71, 71, 0.1); }
+    .log-result { color: #ce9178; }
+    .log-time { color: #6a9955; margin-right: 8px; }
+    .status { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; margin-left: 10px; }
+    .status-idle { background: #444; color: #999; }
+    .status-running { background: #0e639c; color: white; animation: pulse 1s infinite; }
+    .status-success { background: #4ec9b0; color: #1e1e1e; }
+    .status-error { background: #c7254e; color: white; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+    .tabs { display: flex; gap: 5px; margin-bottom: 15px; }
+    .tab { padding: 6px 12px; background: #333; border-radius: 4px; cursor: pointer; font-size: 12px; }
+    .tab.active { background: #0e639c; }
+    .tab:hover { background: #444; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+  </style>
+</head>
+<body>
+  <h1>Puppeteer AI 调试工具</h1>
+
+  <div class="container">
+    <h2>服务器配置</h2>
+    <div class="row">
+      <div class="col">
+        <label>服务器地址</label>
+        <input type="text" id="serverUrl" value="http://localhost:3000">
+      </div>
+      <div class="col">
+        <label>健康检查</label>
+        <button class="btn-secondary" onclick="checkHealth()">检查</button>
+        <span id="healthStatus"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <h2>执行请求 <span id="status" class="status status-idle">空闲</span></h2>
+    
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('natural')">自然语言</div>
+      <div class="tab" onclick="switchTab('structured')">结构化操作</div>
+      <div class="tab" onclick="switchTab('auto')">自动化执行</div>
+    </div>
+
+    <div id="tab-natural" class="tab-content active">
+      <label>自然语言指令</label>
+      <input type="text" id="command" value="打开百度搜索Puppeteer" placeholder="输入自然语言指令...">
+    </div>
+
+    <div id="tab-structured" class="tab-content">
+      <label>操作列表 (JSON)</label>
+      <textarea id="actions">[
+  { "type": "navigate", "url": "https://www.baidu.com" },
+  { "type": "wait", "selector": "body" },
+  { "type": "screenshot" }
+]</textarea>
+    </div>
+
+    <div id="tab-auto" class="tab-content">
+      <div class="row">
+        <div class="col">
+          <label>目标URL</label>
+          <input type="text" id="autoUrl" value="https://www.baidu.com">
+        </div>
+        <div class="col">
+          <label>指令</label>
+          <input type="text" id="autoCommand" value="获取页面标题">
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top: 15px;">
+      <button class="btn-primary" id="executeBtn" onclick="execute()">执行</button>
+      <button class="btn-danger" onclick="clearLogs()">清空日志</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <h2>执行日志</h2>
+    <div id="logs"></div>
+  </div>
+
+  <script>
+    let currentTab = 'natural';
+    let abortController = null;
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+      document.querySelector(`.tab[onclick="switchTab('${tab}')"]`).classList.add('active');
+      document.getElementById(`tab-${tab}`).classList.add('active');
+    }
+
+    function getStatusClass(status) {
+      const map = { idle: 'status-idle', running: 'status-running', success: 'status-success', error: 'status-error' };
+      return map[status] || 'status-idle';
+    }
+
+    function setStatus(status, text) {
+      const el = document.getElementById('status');
+      el.className = `status ${getStatusClass(status)}`;
+      el.textContent = text;
+    }
+
+    function getTime() {
+      return new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '.' + String(Date.now() % 1000).padStart(3, '0');
+    }
+
+    function addLog(message, type = 'step') {
+      const logs = document.getElementById('logs');
+      const line = document.createElement('div');
+      line.className = `log-line log-${type}`;
+      line.innerHTML = `<span class="log-time">${getTime()}</span>${message}`;
+      logs.appendChild(line);
+      logs.scrollTop = logs.scrollHeight;
+    }
+
+    function clearLogs() {
+      document.getElementById('logs').innerHTML = '';
+    }
+
+    async function checkHealth() {
+      const url = document.getElementById('serverUrl').value;
+      const statusEl = document.getElementById('healthStatus');
+      try {
+        const resp = await fetch(`${url}/health`);
+        const data = await resp.json();
+        statusEl.innerHTML = data.status === 'ok' 
+          ? `<span style="color:#4ec9b0">✓ 已连接 (浏览器: ${data.browser.connected ? '已连接' : '未连接'})</span>`
+          : `<span style="color:#f44747">✗ 异常</span>`;
+      } catch (e) {
+        statusEl.innerHTML = `<span style="color:#f44747">✗ 连接失败: ${e.message}</span>`;
+      }
+    }
+
+    async function execute() {
+      const url = document.getElementById('serverUrl').value;
+      const btn = document.getElementById('executeBtn');
+      
+      let endpoint, body;
+      if (currentTab === 'natural') {
+        endpoint = '/api/execute';
+        body = { command: document.getElementById('command').value };
+      } else if (currentTab === 'structured') {
+        endpoint = '/api/execute';
+        try {
+          body = { actions: JSON.parse(document.getElementById('actions').value) };
+        } catch (e) {
+          addLog(`JSON解析错误: ${e.message}`, 'error');
+          return;
+        }
+      } else {
+        endpoint = '/api/auto';
+        body = { 
+          url: document.getElementById('autoUrl').value, 
+          command: document.getElementById('autoCommand').value 
+        };
+      }
+
+      btn.disabled = true;
+      setStatus('running', '执行中');
+      addLog(`请求: POST ${endpoint}`, 'step');
+      addLog(`参数: ${JSON.stringify(body)}`, 'step');
+
+      abortController = new AbortController();
+
+      try {
+        const response = await fetch(`${url}${endpoint}`, {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Accept': 'text/event-stream'
+          },
+          body: JSON.stringify(body),
+          signal: abortController.signal
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                
+                switch (data.type) {
+                  case 'start':
+                    addLog(`▶ ${data.message}`, 'start');
+                    break;
+                  case 'step':
+                    addLog(`● ${data.message}`, 'step');
+                    break;
+                  case 'complete':
+                    addLog(`✔ ${data.message}`, 'complete');
+                    setStatus('success', '完成');
+                    break;
+                  case 'error':
+                    addLog(`✘ ${data.message}`, 'error');
+                    setStatus('error', '错误');
+                    break;
+                  case 'result':
+                    addLog(`结果: ${JSON.stringify(data, null, 2)}`, 'result');
+                    break;
+                  default:
+                    addLog(`${data.type}: ${data.message || JSON.stringify(data)}`);
+                }
+              } catch (e) {
+                addLog(`解析错误: ${line}`, 'error');
+              }
+            }
+          }
+        }
+
+      } catch (e) {
+        if (e.name === 'AbortError') {
+          addLog('请求已取消', 'error');
+        } else {
+          addLog(`请求失败: ${e.message}`, 'error');
+        }
+        setStatus('error', '错误');
+      } finally {
+        btn.disabled = false;
+        abortController = null;
+      }
+    }
+
+    // 页面加载时检查健康状态
+    window.onload = checkHealth;
+  </script>
+</body>
+</html>
